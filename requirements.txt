@@ -1,0 +1,26 @@
+pandas==2.3.3
+pydantic==2.12.4
+chardet==5.2.0
+sqlalchemy==2.0.44
+geoalchemy2==0.18.1
+psycopg2-binary==2.9.11
+shapely==2.1.2
+pyproj==3.7.2
+python-dotenv==1.2.1
+tqdm==4.67.1
+pydantic-settings==2.12.0
+
+folium==0.18.0
+branca==0.6.0
+
+fastapi==0.128.0
+
+uvicorn[standard]==0.21.1
+python-multipart==0.0.6
+jinja2==3.1.2
+
+
+# Extra requirements for Feature 4 (statistical analysis)
+#numpy>=1.25
+#matplotlib==3.8,<4
+#scipy>=1.10

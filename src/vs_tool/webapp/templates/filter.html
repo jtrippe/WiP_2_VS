@@ -1,0 +1,501 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>F3 - Filter & Abfragen</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.2.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="/static/style.css" rel="stylesheet">
+    <style>
+      .multi-select{position:relative}
+      .multi-select-display{border:1px solid #ced4da;border-radius:.375rem;padding:.5rem .75rem;background:#fff;cursor:pointer;display:flex;justify-content:space-between;align-items:center;font-size:.95rem}
+      .multi-select-text{color:#6c757d}
+      .multi-select-panel{position:absolute;z-index:10;top:100%;left:0;right:0;background:#fff;border:1px solid #ced4da;border-radius:.375rem;margin-top:4px;padding:.5rem .75rem;max-height:260px;overflow-y:auto;display:none}
+      .multi-select.open .multi-select-panel{display:block}
+      .checkbox-option{display:block;margin-bottom:.25rem;font-size:.9rem}
+    </style>
+  </head>
+  <body class="bg-light">
+    <nav class="navbar navbar-expand-lg navbar-light bg-white shadow-sm">
+      <div class="container">
+        <a class="navbar-brand" href="/">Verkehrssicherheitstool</a>
+        <div class="collapse navbar-collapse">
+          <ul class="navbar-nav ms-auto">
+            <li class="nav-item"><a class="nav-link" href="/upload">Datenimport</a></li>
+            <li class="nav-item"><a class="nav-link" href="/map">Interaktive Karte</a></li>
+            <li class="nav-item"><a class="nav-link active" href="/filters">Filter & Abfragen</a></li>
+            <li class="nav-item"><a class="nav-link" href="/f4">Analyse & Dashboard</a></li>
+          </ul>
+        </div>
+      </div>
+    </nav>
+
+    <main class="container py-4">
+      <div class="card shadow-sm">
+        <div class="card-body">
+          <h2 class="card-title">F3 – Filter & Abfragen</h2>
+          <p class="text-muted">Standalone-Modul zum Filtern von Unfalldaten ohne Karte.</p>
+
+          <form id="f3StandaloneForm">
+            <div class="row g-2">
+              <!-- Zeit: erste Zeile -->
+              <div class="col-md-3">
+                <label class="form-label">Start-Jahr</label>
+                <input id="start_year" name="start_year" class="form-control" type="number">
+                <div id="start_year_feedback" class="form-text text-danger d-none">Bitte eine vierstellige Jahreszahl (z. B. 2023) eingeben.</div>
+              </div>
+              <div class="col-md-3">
+                <label class="form-label">End-Jahr</label>
+                <input id="end_year" name="end_year" class="form-control" type="number">
+                <div id="end_year_feedback" class="form-text text-danger d-none">Bitte eine vierstellige Jahreszahl (z. B. 2023) eingeben.</div>
+              </div>
+              <div class="col-md-3">
+                <label class="form-label">Monate</label>
+                <div class="form-field multi-select">
+                  <div class="multi-select-display" id="monthsToggle">
+                    <span class="multi-select-text" data-default="(beliebig)">(beliebig)</span>
+                    <span class="multi-select-arrow">▼</span>
+                  </div>
+                  <div class="multi-select-panel">
+                    {% set MONATSNAMEN = ['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'] %}
+                    {% for m in range(1,13) %}
+                      <label class="checkbox-option">
+                        <input type="checkbox" class="month-option" value="{{ m }}">
+                        {{ MONATSNAMEN[m-1] }}
+                      </label>
+                    {% endfor %}
+                  </div>
+                </div>
+              </div>
+              <div class="col-md-3">
+                <label class="form-label">Wochentag</label>
+                <div class="form-field multi-select">
+                  <div class="multi-select-display" id="weekdayToggle">
+                    <span class="multi-select-text" data-default="(beliebig)">(beliebig)</span>
+                    <span class="multi-select-arrow">▼</span>
+                  </div>
+                  <div class="multi-select-panel">
+                    {% for k, v in UWOCHENTAG_TO_TEXT.items()|sort %}
+                      <label class="checkbox-option">
+                        <input type="checkbox" class="weekday-option" value="{{ k }}">
+                        {{ v }}
+                      </label>
+                    {% endfor %}
+                  </div>
+                </div>
+              </div>
+
+              <div class="col-md-4 mt-2">
+  <label class="form-label">Stunde (von–bis)</label>
+  <div class="d-flex gap-2">
+    <select name="hour_from" class="form-select">
+      <option value="">von</option>
+      {% for h in range(0,24) %}
+      <option value="{{ h }}">{{ '%02d' % h }}</option>
+      {% endfor %}
+    </select>
+    <select name="hour_to" class="form-select">
+      <option value="">bis</option>
+      {% for h in range(0,24) %}
+      <option value="{{ h }}">{{ '%02d' % h }}</option>
+      {% endfor %}
+    </select>
+  </div>
+</div>
+
+
+              <div class="col-md-4 mt-2">
+                <label class="form-label">Bundesland</label>
+                <div class="form-field multi-select">
+                  <div class="multi-select-display" id="ulandToggle">
+                    <span class="multi-select-text" data-default="(beliebig)">(beliebig)</span>
+                    <span class="multi-select-arrow">▼</span>
+                  </div>
+                  <div class="multi-select-panel">
+                    {% for code, label in ULAND_TO_TEXT.items()|sort %}
+                      <label class="checkbox-option">
+                        <input type="checkbox" class="uland-option" value="{{ code }}">
+                        {{ label }}
+                      </label>
+                    {% endfor %}
+                  </div>
+                </div>
+              </div>
+              <div class="col-md-4 mt-2">
+                <label class="form-label">AGS</label>
+                <input id="ags" name="ags" class="form-control" placeholder="z.B.06412000">
+                <div id="ags_feedback" class="form-text text-danger d-none">AGS sollte 8 Ziffern haben (z. B. 06412000).</div>
+              </div>
+
+              <!-- Schweregrad -->
+              <div class="col-md-6 mt-3">
+                <div class="form-field multi-select">
+                  <label for="severityToggle" class="form-label">Schweregrad</label>
+                  <div class="multi-select-display" id="severityToggle">
+                    <span class="multi-select-text" data-default="(beliebig)">(beliebig)</span>
+                    <span class="multi-select-arrow">▼</span>
+                  </div>
+                  <div class="multi-select-panel">
+                    {% for k, v in UKATEGORIE_TO_SEVERITY.items()|sort %}
+                      <label class="checkbox-option">
+                        <input type="checkbox"
+                               class="severity-option"
+                               value="{{ v }}">
+                        {{ "Getötete" if k==1 else "Schwerverletzte" if k==2 else "Leichtverletzte" }}
+                      </label>
+                    {% endfor %}
+                  </div>
+                </div>
+              </div>
+
+              <!-- Beteiligte -->
+              <div class="col-md-6 mt-3">
+                <div class="form-field multi-select">
+                  <label for="participantsToggle" class="form-label">Beteiligte</label>
+                  <div class="multi-select-display" id="participantsToggle">
+                    <span class="multi-select-text" data-default="(beliebig)">(beliebig)</span>
+                    <span class="multi-select-arrow">▼</span>
+                  </div>
+                  <div class="multi-select-panel">
+                    <label class="checkbox-option">
+                      <input type="checkbox" class="participant-option" data-column="istpkw"> Pkw
+                    </label>
+                    <label class="checkbox-option">
+                      <input type="checkbox" class="participant-option" data-column="istrad"> Radfahrer
+                    </label>
+                    <label class="checkbox-option">
+                      <input type="checkbox" class="participant-option" data-column="istfuss"> Fußgänger
+                    </label>
+                    <label class="checkbox-option">
+                      <input type="checkbox" class="participant-option" data-column="istkrad"> Kraftrad
+                    </label>
+                    <label class="checkbox-option">
+                      <input type="checkbox" class="participant-option" data-column="istgkfz"> Gkfz
+                    </label>
+                    <label class="checkbox-option">
+                      <input type="checkbox" class="participant-option" data-column="istsonstige"> Sonstige
+                    </label>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Unfalltyp & Unfallart nebeneinander -->
+              <div class="col-md-6 mt-3">
+                <div class="form-field multi-select">
+                  <label for="utypToggle" class="form-label">Unfalltyp</label>
+                  <div class="multi-select-display" id="utypToggle">
+                    <span class="multi-select-text" data-default="(beliebig)">(beliebig)</span>
+                    <span class="multi-select-arrow">▼</span>
+                  </div>
+                  <div class="multi-select-panel">
+                    {% for k, v in UTYP1_TO_TEXT.items()|sort %}
+                      <label class="checkbox-option">
+                        <input type="checkbox"
+                               class="utyp1-option"
+                               value="{{ k }}">
+                        {{ v }}
+                      </label>
+                    {% endfor %}
+                  </div>
+                </div>
+              </div>
+
+              <div class="col-md-6 mt-3">
+                <div class="form-field multi-select">
+                  <label for="uartToggle" class="form-label">Unfallart</label>
+                  <div class="multi-select-display" id="uartToggle">
+                    <span class="multi-select-text" data-default="(beliebig)">(beliebig)</span>
+                    <span class="multi-select-arrow">▼</span>
+                  </div>
+                  <div class="multi-select-panel">
+                    {% for k, v in UART_TO_TEXT.items()|sort %}
+                      <label class="checkbox-option">
+                        <input type="checkbox"
+                               class="uart-option"
+                               value="{{ k }}">
+                        {{ v }}
+                      </label>
+                    {% endfor %}
+                  </div>
+                </div>
+              </div>
+
+              <!-- Licht & Straßenzustand nebeneinander -->
+              <div class="col-md-6 mt-3">
+                <div class="form-field multi-select">
+                  <label for="lichtToggle" class="form-label">Lichtverhältnisse</label>
+                  <div class="multi-select-display" id="lichtToggle">
+                    <span class="multi-select-text" data-default="(beliebig)">(beliebig)</span>
+                    <span class="multi-select-arrow">▼</span>
+                  </div>
+                  <div class="multi-select-panel">
+                    {% for k, v in ULICHTVERH_TO_TEXT.items()|sort %}
+                      <label class="checkbox-option">
+                        <input type="checkbox"
+                               class="licht-option"
+                               value="{{ k }}">
+                        {{ v }}
+                      </label>
+                    {% endfor %}
+                  </div>
+                </div>
+              </div>
+
+              <div class="col-md-6 mt-3">
+                <div class="form-field multi-select">
+                  <label for="strasseToggle" class="form-label">Straßenzustand</label>
+                  <div class="multi-select-display" id="strasseToggle">
+                    <span class="multi-select-text" data-default="(beliebig)">(beliebig)</span>
+                    <span class="multi-select-arrow">▼</span>
+                  </div>
+                  <div class="multi-select-panel">
+                    {% for k, v in USTRZUSTAND_TO_TEXT.items()|sort %}
+                      <label class="checkbox-option">
+                        <input type="checkbox"
+                               class="strasse-option"
+                               value="{{ k }}">
+                        {{ v }}
+                      </label>
+                    {% endfor %}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="mt-3">
+              <button type="button" id="btnApplyStandalone" class="btn btn-primary">Anwenden</button>
+              <button type="button" id="btnClearStandalone" class="btn btn-light ms-2">Zurücksetzen</button>
+            </div>
+          </form>
+
+          <hr>
+          <div id="results" style="max-height:60vh;overflow:auto">
+            <div id="resultsCount" class="text-muted">Noch keine Abfrage</div>
+            <div id="resultsList"></div>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.2.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+      (function(){
+        const form = document.getElementById('f3StandaloneForm');
+        const btnApply = document.getElementById('btnApplyStandalone');
+        const btnClear = document.getElementById('btnClearStandalone');
+        const cnt = document.getElementById('resultsCount');
+        const list = document.getElementById('resultsList');
+
+        function readForm(){
+          const params = {};
+
+          // Jahre
+          const sy = form.start_year.value;
+          if (sy) params.start_year = parseInt(sy);
+          const ey = form.end_year.value;
+          if (ey) params.end_year = parseInt(ey);
+
+          // Stunde -> hour_range (von–bis)
+            const hourFrom = form.hour_from.value;
+            const hourTo   = form.hour_to.value;
+            if (hourFrom || hourTo) {
+            let start = hourFrom ? parseInt(hourFrom) : 0;
+            let end   = hourTo   ? parseInt(hourTo)   : 23;
+            if (end < start) {
+                // falls Benutzer vertauscht: korrigieren
+                const tmp = start;
+                start = end;
+                end = tmp;
+            }
+            params.hour_range = [start, end];
+            }
+
+
+          // AGS
+          const ags = form.ags.value;
+          if (ags) params.ags = String(ags);
+
+          // Monate (List[int])
+          const months = Array.from(
+            document.querySelectorAll('.month-option:checked')
+          ).map(n => parseInt(n.value));
+          if (months.length) params.months = months;
+
+          // Wochentage (List[int])
+          const weekdays = Array.from(
+            document.querySelectorAll('.weekday-option:checked')
+          ).map(n => parseInt(n.value));
+          if (weekdays.length) params.weekdays = weekdays;
+
+          // Bundesland (einzelner ULAND-Code; Core erwartet 'uland', nicht 'ulands')
+          const ulands = Array.from(
+            document.querySelectorAll('.uland-option:checked')
+          ).map(n => String(n.value).padStart(2,'0'));
+          if (ulands.length > 0) {
+            params.uland = ulands; // allow multiple Bundesland codes
+          }
+
+          // Schweregrad (severity: 'fatal','serious','light')
+          const sev_nodes = Array.from(
+            document.querySelectorAll('.severity-option:checked')
+          ).map(n => n.value);
+          if (sev_nodes.length) params.severities = sev_nodes;
+
+          // Unfalltyp / -art
+          const utyp_nodes = Array.from(
+            document.querySelectorAll('.utyp1-option:checked')
+          ).map(n => parseInt(n.value));
+          if (utyp_nodes.length) params.utyp1 = utyp_nodes;
+
+          const uart_nodes = Array.from(
+            document.querySelectorAll('.uart-option:checked')
+          ).map(n => parseInt(n.value));
+          if (uart_nodes.length) params.uart = uart_nodes;
+
+          // Licht / Straße
+          const light_nodes = Array.from(
+            document.querySelectorAll('.licht-option:checked')
+          ).map(n => parseInt(n.value));
+          if (light_nodes.length) params.light_conditions = light_nodes;
+
+          const road_nodes = Array.from(
+            document.querySelectorAll('.strasse-option:checked')
+          ).map(n => parseInt(n.value));
+          if (road_nodes.length) params.road_conditions = road_nodes;
+
+          // Beteiligte -> participants = ['istpkw','istrad',...]
+          const participants = [];
+          document.querySelectorAll('.participant-option:checked').forEach(cb=>{
+            const col = cb.getAttribute('data-column');
+            if(col) participants.push(col);
+          });
+          if(participants.length) params.participants = participants;
+
+          return params;
+        }
+
+        function updateMultiSelectText(wrapper){
+          const textSpan = wrapper.querySelector('.multi-select-text');
+          const def = textSpan.getAttribute('data-default') || '(beliebig)';
+          const checked = wrapper.querySelectorAll('input[type="checkbox"]:checked');
+          if(!checked.length){
+            textSpan.textContent = def;
+          } else if(checked.length === 1){
+            const lbl = checked[0].closest('label');
+            textSpan.textContent = lbl ? lbl.innerText.trim() : '1 ausgewählt';
+          } else {
+            textSpan.textContent = checked.length + ' ausgewählt';
+          }
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+          document.querySelectorAll('.multi-select-display').forEach(display => {
+            display.addEventListener('click', () => {
+              const wrapper = display.closest('.multi-select');
+              wrapper.classList.toggle('open');
+            });
+          });
+          document.addEventListener('click', (e) => {
+            document.querySelectorAll('.multi-select.open').forEach(ms => {
+              if(!ms.contains(e.target)) ms.classList.remove('open');
+            });
+          });
+          document.querySelectorAll('.multi-select input[type="checkbox"]').forEach(cb => {
+            cb.addEventListener('change', () => {
+              const wrapper = cb.closest('.multi-select');
+              if(wrapper) updateMultiSelectText(wrapper);
+            });
+          });
+        });
+        // --- Validation for Year and AGS fields -----------------
+        function isValidYear(v){
+          if(!v) return true; // empty is allowed
+          const n = Number(v);
+          if(!Number.isInteger(n)) return false;
+          if(String(v).length !== 4 && !(v >= 1000 && v <= 9999)) return false;
+          return n >= 1900 && n <= 2100;
+        }
+        function isValidAgs(v){
+          if(!v) return true; // empty allowed
+          return /^[0-9]{8}$/.test(String(v).trim());
+        }
+
+        const startYearEl = document.getElementById('start_year');
+        const endYearEl = document.getElementById('end_year');
+        const agsEl = document.getElementById('ags');
+        const startFb = document.getElementById('start_year_feedback');
+        const endFb = document.getElementById('end_year_feedback');
+        const agsFb = document.getElementById('ags_feedback');
+        function updateValidationState(){
+          const sy = startYearEl && startYearEl.value;
+          const ey = endYearEl && endYearEl.value;
+          const a = agsEl && agsEl.value;
+          const syOk = isValidYear(sy);
+          const eyOk = isValidYear(ey);
+          const agsOk = isValidAgs(a);
+          if(startFb) startFb.classList.toggle('d-none', syOk);
+          if(endFb) endFb.classList.toggle('d-none', eyOk);
+          if(agsFb) agsFb.classList.toggle('d-none', agsOk);
+          // disable apply button if any invalid
+          btnApply.disabled = !(syOk && eyOk && agsOk);
+        }
+        [startYearEl, endYearEl, agsEl].forEach(el=>{ if(el) el.addEventListener('input', updateValidationState); });
+
+        // initial validation state
+        try{ updateValidationState(); } catch(e){}
+
+        btnApply.addEventListener('click', async ()=>{
+          const params = readForm();
+          // final check: do not proceed if invalid
+          if(!isValidYear(form.start_year.value) || !isValidYear(form.end_year.value) || !isValidAgs(form.ags.value)){
+            updateValidationState();
+            return;
+          }
+          cnt.textContent = 'Abfrage läuft...';
+          list.innerHTML = '';
+          try{
+            const r = await fetch('/f3/query?limit=10000', {
+              method:'POST',
+              headers:{'Content-Type':'application/json'},
+              body: JSON.stringify(params)
+            });
+            if(!r.ok) throw new Error('Serverfehler '+r.status);
+            const j = await r.json();
+            cnt.textContent = `Treffer: ${j.count}`;
+            if(j.features && j.features.length){
+              const frag = document.createDocumentFragment();
+              j.features.slice(0,500).forEach(f=>{
+                const d = document.createElement('div');
+                d.className='p-2 border-bottom';
+                const title = `<strong>${f.ujahr||''}-${String(f.umonat||'').padStart(2,'0')}</strong> — ${f.uwochentag_text||f.uwochentag||''}`;
+                const meta = `${f.uland_text||f.uland||''} — AGS ${f.ags||''} — ${f.severity||''}`;
+                const details = `${f.participants||''} — ${f.utyp1_text||''} / ${f.uart_text||''} — Licht: ${f.light_text||''} — Straße: ${f.road_text||''}`;
+                d.innerHTML = `${title}<div style="font-size:13px;color:#333">${meta}</div><div style="font-size:12px;color:#555;margin-top:6px">${details}</div>`;
+                frag.appendChild(d);
+              });
+              list.appendChild(frag);
+            } else {
+              list.innerHTML = '<div class="text-muted">Keine Treffer</div>';
+            }
+          }catch(e){
+            cnt.textContent='Fehler';
+            list.innerHTML=`<div class="text-danger">${e}</div>`;
+          }
+        });
+
+        btnClear.addEventListener('click', ()=>{
+          form.reset();
+          cnt.textContent='Noch keine Abfrage';
+          list.innerHTML='';
+          document.querySelectorAll('.multi-select').forEach(ms=>{
+            const span = ms.querySelector('.multi-select-text');
+            if(span){
+              span.textContent = span.getAttribute('data-default') || '(beliebig)';
+            }
+          });
+        });
+      })();
+    </script>
+  </body>
+</html>

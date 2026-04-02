@@ -1,0 +1,692 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>F2 - Interaktive Karte</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.2.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="/static/style.css" rel="stylesheet">
+    <style>
+      iframe{width:100%;height:720px;border:0;border-radius:8px;box-shadow:0 6px 20px rgba(20,30,50,0.12);}
+      /* multi-select dropdown with checkboxes */
+      .multi-select{position:relative}
+      .multi-select-display{border:1px solid #ced4da;border-radius:.375rem;padding:.5rem .75rem;background:#fff;cursor:pointer;display:flex;justify-content:space-between;align-items:center;font-size:.95rem}
+      .multi-select-text{color:#6c757d}
+      .multi-select-panel{position:absolute;z-index:1050;top:100%;left:0;right:0;background:#fff;border:1px solid #ced4da;border-radius:.375rem;margin-top:4px;padding:.5rem .75rem;max-height:240px;overflow-y:auto;display:none}
+      .multi-select.open .multi-select-panel{display:block}
+      .checkbox-option{display:block;margin-bottom:.25rem;font-size:.9rem}
+    </style>
+  </head>
+  <body class="bg-light">
+    <nav class="navbar navbar-expand-lg navbar-light bg-white shadow-sm">
+      <div class="container">
+        <a class="navbar-brand" href="/">Verkehrssicherheitstool</a>
+        <div class="collapse navbar-collapse">
+          <ul class="navbar-nav ms-auto">
+            <li class="nav-item"><a class="nav-link" href="/upload">Datenimport</a></li>
+            <li class="nav-item"><a class="nav-link active" href="/map">Interaktive Karte</a></li>
+            <li class="nav-item"><a class="nav-link" href="/filters">Filter & Abfragen</a></li>
+            <li class="nav-item"><a class="nav-link" href="/f4">Analyse & Dashboard</a></li>
+          </ul>
+        </div>
+      </div>
+    </nav>
+
+    <main class="container py-4">
+      <div class="card shadow-sm">
+        <div class="card-body">
+          <h2 class="card-title">Interaktive Gefahrenkarte</h2>
+          <p class="text-muted">Heatmap, Clustering und Detail-Popups</p>
+          <div class="d-flex justify-content-between mb-3">
+            <div>
+              <button class="btn btn-primary" data-bs-toggle="offcanvas" data-bs-target="#f3Filters" aria-controls="f3Filters">Filter</button>
+            </div>
+            <div class="d-flex gap-2">
+              <select id="gen_state" class="form-select form-select-sm" style="width:220px">
+                <option value="">Ganz Deutschland</option>
+                {% for code,label in ULAND_TO_TEXT.items()|sort %}
+                <option value="{{ code }}">{{ label }}</option>
+                {% endfor %}
+              </select>
+              <input id="gen_year" class="form-control form-control-sm" placeholder="Jahr (z.B. 2023)" style="width:120px">
+              <div id="gen_year_feedback" class="form-text text-danger d-none">Bitte Jahr im Format YYYY eingeben.</div>
+              <input id="gen_years" class="form-control form-control-sm" placeholder="Mehrere Jahre (Komma getrennt)" style="width:220px">
+              <div id="gen_years_feedback" class="form-text text-danger d-none">Bitte Jahre im Format YYYY eingeben, kommagetrennt.</div>
+                <button id="btnGenerateMap" class="btn btn-success btn-sm">Karte erzeugen</button>
+                <button id="btnMapInfo" class="btn btn-outline-secondary btn-sm fw-bold" title="Informationen zur aktuell angezeigten Karte" style="margin-left:6px"><strong>i</strong></button>
+            </div>
+          </div>
+          <div class="mb-3">
+            <iframe id="f2_iframe" src="{{ map_file }}"></iframe>
+          </div>
+
+          <!-- Map info modal -->
+          <div class="modal fade" id="mapInfoModal" tabindex="-1" aria-labelledby="mapInfoLabel" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h5 class="modal-title" id="mapInfoLabel">Karten-Information</h5>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                  <dl>
+                    <dt>Bundesland</dt>
+                    <dd id="mapInfoState">(unbekannt)</dd>
+                    <dt>Jahr / Jahre</dt>
+                    <dd id="mapInfoYear">(unbekannt)</dd>
+                  </dl>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Offcanvas: F3 Filter -->
+          <div class="offcanvas offcanvas-start" tabindex="-1" id="f3Filters" aria-labelledby="f3FiltersLabel">
+            <div class="offcanvas-header">
+              <h5 class="offcanvas-title" id="f3FiltersLabel">F3 Filter</h5>
+              <button type="button" class="btn-close text-reset" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+            </div>
+            <div class="offcanvas-body">
+              <form id="f3Form">
+                <div class="row g-2">
+                  <div class="col-6">
+                    <label class="form-label">Start-Jahr</label>
+                    <input id="map_start_year" type="number" name="start_year" class="form-control" placeholder="z.B. 2023">
+                    <div id="map_start_year_feedback" class="form-text text-danger d-none">Bitte eine vierstellige Jahreszahl (z. B. 2023) eingeben.</div>
+                  </div>
+                  <div class="col-6">
+                    <label class="form-label">End-Jahr</label>
+                    <input id="map_end_year" type="number" name="end_year" class="form-control" placeholder="z.B. 2023">
+                    <div id="map_end_year_feedback" class="form-text text-danger d-none">Bitte eine vierstellige Jahreszahl (z. B. 2023) eingeben.</div>
+                  </div>
+                  <div class="col-6">
+                    <label class="form-label">Schweregrad</label>
+                    <div class="form-field multi-select">
+                      <div class="multi-select-display" id="mapSeverityToggle">
+                        <span class="multi-select-text" data-default="(beliebig)">(beliebig)</span>
+                        <span class="multi-select-arrow">▼</span>
+                      </div>
+                      <div class="multi-select-panel">
+                        {% for k, v in UKATEGORIE_TO_SEVERITY.items()|sort %}
+                        <label class="checkbox-option"><input type="checkbox" class="severity-option" value="{{ v }}"> {{ ("Getötete" if k==1 else "Schwerverletzte" if k==2 else "Leichtverletzte") }}</label>
+                        {% endfor %}
+                      </div>
+                    </div>
+                  </div>
+                  <div class="col-6">
+                    <label class="form-label">Beteiligte</label>
+                    <div class="form-field multi-select">
+                      <div class="multi-select-display" id="mapParticipantsToggle">
+                        <span class="multi-select-text" data-default="(beliebig)">(beliebig)</span>
+                        <span class="multi-select-arrow">▼</span>
+                      </div>
+                      <div class="multi-select-panel">
+                        <label class="checkbox-option"><input type="checkbox" class="participant-option" data-column="istpkw"> Pkw</label>
+                        <label class="checkbox-option"><input type="checkbox" class="participant-option" data-column="istrad"> Radfahrer</label>
+                        <label class="checkbox-option"><input type="checkbox" class="participant-option" data-column="istfuss"> Fußgänger</label>
+                        <label class="checkbox-option"><input type="checkbox" class="participant-option" data-column="istkrad"> Kraftrad</label>
+                        <label class="checkbox-option"><input type="checkbox" class="participant-option" data-column="istgkfz"> Gkfz</label>
+                        <label class="checkbox-option"><input type="checkbox" class="participant-option" data-column="istsonstige"> Sonstige</label>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="col-6">
+                    <label class="form-label">Wochentag</label>
+                    <div class="form-field multi-select">
+                      <div class="multi-select-display" id="mapWeekdayToggle">
+                        <span class="multi-select-text" data-default="(beliebig)">(beliebig)</span>
+                        <span class="multi-select-arrow">▼</span>
+                      </div>
+                      <div class="multi-select-panel">
+                        {% for k, v in UWOCHENTAG_TO_TEXT.items()|sort %}
+                        <label class="checkbox-option"><input type="checkbox" class="weekday-option" value="{{ k }}"> {{ v }}</label>
+                        {% endfor %}
+                      </div>
+                    </div>
+                    <label class="form-label mt-2">Stunde (genau)</label>
+                    <input type="number" name="hour_exact" class="form-control" min="0" max="23" placeholder="z.B. 8">
+                  </div>
+                  <div class="col-6">
+                    <label class="form-label">Bundesland</label>
+                    <div class="form-field multi-select">
+                      <div class="multi-select-display" id="mapUlandToggle">
+                        <span class="multi-select-text" data-default="(beliebig)">(beliebig)</span>
+                        <span class="multi-select-arrow">▼</span>
+                      </div>
+                      <div class="multi-select-panel">
+                        {% for code, label in ULAND_TO_TEXT.items()|sort %}
+                        <label class="checkbox-option"><input type="checkbox" class="uland-option" value="{{ code }}"> {{ label }}</label>
+                        {% endfor %}
+                      </div>
+                    </div>
+                  </div>
+                  <div class="col-6">
+                    <label class="form-label">AGS (8-stellig)</label>
+                    <input id="map_ags" type="text" name="ags" class="form-control" placeholder="z.B.06412000">
+                    <div id="map_ags_feedback" class="form-text text-danger d-none">AGS sollte 8 Ziffern haben (z. B. 06412000).</div>
+                  </div>
+                  <div class="col-6">
+                    <label class="form-label">Postleitzahl (PLZ)</label>
+                    <input id="map_plz" type="text" name="postal_code" class="form-control" placeholder="z.B. 35510">
+                    <div id="map_plz_feedback" class="form-text text-danger d-none">Bitte eine gültige PLZ eingeben (4–5 Ziffern).</div>
+                    <div class="form-text">Bei Eingabe wird das PLZ-Gebiet per OSM aufgelöst und räumlich gefiltert.</div>
+                  </div>
+                  <!-- Unfallkategorie/Typ/Art removed from map view to keep map UI compact. Use /filters for detailed selection. -->
+                  <div class="col-12">
+                    <label class="form-label">BBox (min_lat,min_lon,max_lat,max_lon)</label>
+                    <input id="map_bbox" type="text" name="bbox" class="form-control" placeholder="z. B. 50.45,9.60,50.46,9.62">
+                    <div id="map_bbox_feedback" class="form-text text-danger d-none">Bitte eine BBox im Format min_lat,min_lon,max_lat,max_lon mit vier Zahlen eingeben.</div>
+                    <div class="form-text">Optional: BBox eingeben oder Zeichnung auf der Karte verwenden.</div>
+                  </div>
+                </div>
+                <div class="mt-3 d-flex justify-content-between">
+                  <button type="button" id="btnUseMapBBox" class="btn btn-sm btn-outline-secondary">Kartenausschnitt verwenden</button>
+                  <div>
+                    <button type="button" id="btnApplyFilters" class="btn btn-primary">Anwenden</button>
+                    <button type="button" id="btnClearFilters" class="btn btn-light ms-2">Zurücksetzen</button>
+                  </div>
+                </div>
+              </form>
+
+              <hr>
+              <div id="f3Results">
+                <h6>Ergebnisse</h6>
+                <div id="f3Count" class="mb-2 text-muted">Noch keine Abfrage</div>
+                <div id="f3List" style="max-height:40vh;overflow:auto;"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.2.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+      // F3 filter frontend behavior
+      (function(){
+        const form = document.getElementById('f3Form');
+        const btnApply = document.getElementById('btnApplyFilters');
+        const btnClear = document.getElementById('btnClearFilters');
+        const btnUseMapBBox = document.getElementById('btnUseMapBBox');
+        const f3Count = document.getElementById('f3Count');
+        const f3List = document.getElementById('f3List');
+        const iframe = document.getElementById('f2_iframe');
+
+        // Restore last displayed/generated map from localStorage (if available).
+        try {
+          const last = localStorage.getItem('vs_tool_last_map');
+          if (last && iframe) {
+            if (typeof last === 'string') {
+              // accept either a stored pathname like '/data/..' or an absolute URL
+              let candidate = last;
+              try { const u = new URL(last, location.href); if (u.pathname) candidate = u.pathname; } catch(e){}
+              if (candidate.startsWith('/data') && iframe.src !== candidate) {
+                iframe.src = candidate;
+              }
+            }
+          }
+        } catch (e) { /* ignore storage errors */ }
+
+        // Persist current iframe src when the iframe finishes loading so reloads restore it.
+        try {
+          if (iframe) {
+            iframe.addEventListener('load', function(){
+              try {
+                // store a normalized path when possible (avoid absolute-origin differences)
+                let toStore = iframe.src;
+                try { const u = new URL(toStore); if (u.pathname && u.pathname.startsWith('/data')) toStore = u.pathname; } catch(e){}
+                localStorage.setItem('vs_tool_last_map', toStore);
+              } catch(e){}
+            });
+          }
+        } catch(e){}
+
+        // Helper: read metadata for current iframe map. Tries (1) localStorage meta, (2) embedded meta in iframe HTML.
+        async function readMapMeta() {
+          try {
+            const stored = localStorage.getItem('vs_tool_last_map_meta');
+            if (stored) {
+              try { return JSON.parse(stored); } catch(e){}
+            }
+            if (!iframe || !iframe.contentWindow) return null;
+            try {
+              const doc = iframe.contentWindow.document;
+              const el = doc && doc.getElementById && doc.getElementById('vs_tool_meta');
+              if (el && el.textContent) {
+                try { return JSON.parse(el.textContent); } catch(e){}
+              }
+            } catch(e) { /* cross-access issues unlikely for same-origin /data */ }
+          } catch(e){}
+          return null;
+        }
+
+        // --- Validation for offcanvas filter fields (map view) ---------
+        function isValidYear(v){ if(!v) return true; const n = Number(v); if(!Number.isInteger(n)) return false; return n >= 1900 && n <= 2100 && String(v).length===4; }
+        function isValidHour(v){ if(!v) return true; const n = Number(v); if(!Number.isInteger(n)) return false; return n >= 0 && n <= 23; }
+        function isValidAgs(v){ if(!v) return true; return /^[0-9]{8}$/.test(String(v).trim()); }
+        function isValidPlz(v){ if(!v) return true; return /^[0-9]{4,5}$/.test(String(v).trim()); }
+        function isValidBBox(v){ if(!v) return true; const parts = String(v).split(',').map(s=>s.trim()); if(parts.length!==4) return false; return parts.every(p => !isNaN(parseFloat(p))); }
+
+        // get elements inside the offcanvas form
+        const mapStartEl = form.querySelector('[name=start_year]');
+        const mapEndEl = form.querySelector('[name=end_year]');
+        const mapHourEl = form.querySelector('[name=hour_exact]');
+        const mapAgsEl = form.querySelector('[name=ags]');
+        const mapPlzEl = form.querySelector('[name=postal_code]');
+        const mapBboxEl = form.querySelector('[name=bbox]');
+
+        const mapStartFb = document.getElementById('map_start_year_feedback');
+        const mapEndFb = document.getElementById('map_end_year_feedback');
+        const mapHourFb = document.getElementById('map_hour_feedback');
+        const mapAgsFb = document.getElementById('map_ags_feedback');
+        const mapPlzFb = document.getElementById('map_plz_feedback');
+        const mapBboxFb = document.getElementById('map_bbox_feedback');
+
+        function updateMapValidation(){
+          const s = mapStartEl && mapStartEl.value;
+          const e = mapEndEl && mapEndEl.value;
+          const h = mapHourEl && mapHourEl.value;
+          const a = mapAgsEl && mapAgsEl.value;
+          const p = mapPlzEl && mapPlzEl.value;
+          const b = mapBboxEl && mapBboxEl.value;
+          const sOk = isValidYear(s);
+          const eOk = isValidYear(e);
+          const hOk = isValidHour(h);
+          const aOk = isValidAgs(a);
+          const pOk = isValidPlz(p);
+          const bOk = isValidBBox(b);
+          if(mapStartFb) mapStartFb.classList.toggle('d-none', sOk);
+          if(mapEndFb) mapEndFb.classList.toggle('d-none', eOk);
+          if(mapHourFb) mapHourFb.classList.toggle('d-none', hOk);
+          if(mapAgsFb) mapAgsFb.classList.toggle('d-none', aOk);
+          if(mapPlzFb) mapPlzFb.classList.toggle('d-none', pOk);
+          if(mapBboxFb) mapBboxFb.classList.toggle('d-none', bOk);
+          // disable apply while invalid
+          btnApply.disabled = !(sOk && eOk && hOk && aOk && pOk && bOk);
+        }
+
+        // create hour feedback element if not present
+        if(mapHourEl && !mapHourFb){
+          const el = document.createElement('div'); el.id='map_hour_feedback'; el.className='form-text text-danger d-none'; el.textContent='Bitte Stunde als ganze Zahl zwischen 0 und 23 eingeben.';
+          mapHourEl.insertAdjacentElement('afterend', el);
+        }
+
+        [mapStartEl, mapEndEl, mapHourEl, mapAgsEl, mapPlzEl, mapBboxEl].forEach(el=>{ if(el) el.addEventListener('input', updateMapValidation); });
+        try{ updateMapValidation(); } catch(e){}
+
+        // Show map info modal with the resolved meta
+        document.getElementById('btnMapInfo').addEventListener('click', async function(){
+          const meta = await readMapMeta();
+          const stateEl = document.getElementById('mapInfoState');
+          const yearEl = document.getElementById('mapInfoYear');
+          if (meta) {
+            const stateLabel = (meta.state && (typeof meta.state === 'string') && meta.state.trim() !== '') ? (document.querySelector(`#gen_state option[value="${meta.state}"]`)?.textContent || meta.state) : 'Ganz Deutschland bzw. unbekannt';
+            stateEl.textContent = stateLabel;
+            if (meta.years && Array.isArray(meta.years) && meta.years.length) {
+              yearEl.textContent = meta.years.join(', ');
+            } else if (meta.year) {
+              yearEl.textContent = String(meta.year);
+            } else {
+              yearEl.textContent = '(alle / unbekannt)';
+            }
+          } else {
+            stateEl.textContent = 'Unbekannt';
+            yearEl.textContent = '(unbekannt)';
+          }
+          const modalEl = document.getElementById('mapInfoModal');
+          new bootstrap.Modal(modalEl).show();
+        });
+
+        function parseCSVInts(s){ if(!s) return undefined; try{ return s.split(',').map(x=>parseInt(x.trim())).filter(n=>!isNaN(n)); }catch(e){return undefined;} }
+
+        function readForm(){
+          const fd = new FormData(form);
+          const params = {};
+          const start_year = fd.get('start_year'); if(start_year) params.start_year = parseInt(start_year);
+          const end_year = fd.get('end_year'); if(end_year) params.end_year = parseInt(end_year);
+          const months = fd.get('months'); if(months) params.months = parseCSVInts(months);
+          // weekdays (multi-select)
+          const weekdays = Array.from(document.querySelectorAll('.weekday-option:checked')).map(n=>parseInt(n.value)); if(weekdays.length) params.weekdays = weekdays;
+          const hour_exact = fd.get('hour_exact'); if(hour_exact) params.hour_range = [parseInt(hour_exact), parseInt(hour_exact)];
+          const ags = fd.get('ags'); if(ags) params.ags = String(ags);
+          const plz = fd.get('postal_code'); if(plz) params.postal_code = String(plz).trim();
+          // Bundesland multi-select
+          const ulands = Array.from(document.querySelectorAll('.uland-option:checked')).map(n=>String(n.value).padStart(2,'0'));
+          if(ulands.length) params.uland = ulands;
+          // severity multi-select
+          const sev_nodes = Array.from(document.querySelectorAll('.severity-option:checked')).map(n=>n.value); if(sev_nodes.length) params.severities = sev_nodes;
+          // participants multi-select
+          const parts = Array.from(document.querySelectorAll('.participant-option:checked')).map(n=>n.getAttribute('data-column')).filter(Boolean);
+          if(parts.length) params.participants = parts;
+          const bbox = fd.get('bbox'); if(bbox){ const parts = bbox.split(',').map(x=>parseFloat(x.trim())); if(parts.length===4 && parts.every(n=>!isNaN(n))){ params.bbox = [parts[0], parts[1], parts[2], parts[3]]; } }
+          return params;
+        }
+
+        // multi-select UI helpers (init)
+        function updateMultiSelectText(wrapper){
+          const textSpan = wrapper.querySelector('.multi-select-text');
+          const def = textSpan.getAttribute('data-default') || '(beliebig)';
+          const checked = wrapper.querySelectorAll('input[type="checkbox"]:checked');
+          if(!checked.length){ textSpan.textContent = def; return; }
+          if(checked.length === 1){
+            const lbl = checked[0].parentElement; textSpan.textContent = lbl ? lbl.innerText.trim() : '1 ausgewählt'; return;
+          }
+          textSpan.textContent = `${checked.length} ausgewählt`;
+        }
+
+        document.addEventListener('DOMContentLoaded', ()=>{
+          document.querySelectorAll('.multi-select-display').forEach(display=>{
+            display.addEventListener('click', ()=>{
+              const wrapper = display.parentElement;
+              wrapper.classList.toggle('open');
+            });
+          });
+          // close when clicking outside
+          document.addEventListener('click', (e)=>{
+            if(!e.target.closest('.form-field')){
+              document.querySelectorAll('.form-field.multi-select').forEach(ms=>ms.classList.remove('open'));
+            }
+          });
+          // update texts on checkbox changes
+          document.querySelectorAll('.form-field.multi-select input[type="checkbox"]').forEach(cb=>{
+            cb.addEventListener('change', (e)=>{
+              const wrapper = cb.closest('.form-field.multi-select'); if(wrapper) updateMultiSelectText(wrapper);
+            });
+          });
+          // initialize texts
+          document.querySelectorAll('.form-field.multi-select').forEach(ms=>updateMultiSelectText(ms));
+        });
+
+        // --- Shape click -> BBox modal handling -------------------------
+        // create modal DOM (Bootstrap) once
+        function ensureBBoxModal(){
+          if(document.getElementById('bboxConfirmModal')) return;
+          const modalHtml = `
+          <div class="modal fade" id="bboxConfirmModal" tabindex="-1" aria-labelledby="bboxConfirmLabel" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h5 class="modal-title" id="bboxConfirmLabel">Koordinaten übernehmen?</h5>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                  <p id="bboxConfirmText">Übernehmen Sie diese Bounding Box in das Filterfeld?</p>
+                  <pre id="bboxConfirmCoords" style="background:#f8f9fa;padding:8px;border-radius:4px;"></pre>
+                </div>
+                <div class="modal-footer">
+                  <button type="button" id="bboxConfirmYes" class="btn btn-primary">Ja</button>
+                  <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Abbrechen</button>
+                </div>
+              </div>
+            </div>
+          </div>`;
+          const wrapper = document.createElement('div'); wrapper.innerHTML = modalHtml;
+          document.body.appendChild(wrapper.firstElementChild);
+        }
+
+        function showBBoxConfirm(bboxStr, onConfirm){
+          ensureBBoxModal();
+          const txt = document.getElementById('bboxConfirmText');
+          const coords = document.getElementById('bboxConfirmCoords');
+          txt.textContent = 'Übernehmen Sie diese Bounding Box in das Filterfeld?';
+          coords.textContent = bboxStr;
+          const modalEl = document.getElementById('bboxConfirmModal');
+          const bsModal = new bootstrap.Modal(modalEl, {keyboard:true});
+          const yesBtn = document.getElementById('bboxConfirmYes');
+          function yesHandler(){
+            try{ if(typeof onConfirm === 'function') onConfirm(); }
+            finally{ bsModal.hide(); }
+          }
+          yesBtn.addEventListener('click', yesHandler, {once:true});
+          bsModal.show();
+        }
+
+        // find a Leaflet map object in a window
+        function findMapInWindow(w){
+          try{
+            if(!w) return null;
+            if(w.map && typeof w.map.getBounds === 'function') return w.map;
+            // scan properties
+            const names = Object.getOwnPropertyNames(w);
+            for(const n of names){
+              try{
+                const v = w[n];
+                if(v && typeof v.getBounds === 'function') return v;
+              }catch(_){ }
+            }
+          }catch(_){ }
+          return null;
+        }
+
+        // attach click handlers to shapes in the iframe map
+        function attachShapeClickHandlersToIframe(iframeEl){
+          try{
+            const win = iframeEl && iframeEl.contentWindow;
+            if(!win) return;
+            // override iframe alert to avoid blocking native alerts from the embedded map;
+            // keep logging to console so coordinates remain visible in DevTools.
+            try{
+              win.alert = function(msg){
+                try{ console.log('iframe alert (suppressed):', msg); }catch(e){}
+              };
+            }catch(e){ /* ignore if we cannot override */ }
+
+            const map = findMapInWindow(win) || findMapInWindow(win.window || {});
+            if(!map) return;
+
+            // mark shapes created by the draw plugin as user-drawn
+            try{
+              map.on && map.on('draw:created', function(e){
+                try{ e.layer._isUserDrawn = true; attachToLayer(e.layer); }catch(_){}
+              });
+              map.on && map.on('draw:edited', function(e){
+                try{ if(e.layers && typeof e.layers.eachLayer === 'function'){ e.layers.eachLayer(function(l){ l._isUserDrawn = true; }); } }catch(_){}
+              });
+            }catch(_){ }
+
+            function attachToLayer(layer){
+              try{
+                if(!layer) return;
+                // avoid attaching multiple times
+                if(layer._bboxClickAttached) return;
+                // robust shape detection without relying on parent's `L`
+                const isCircle = (typeof layer.getLatLng === 'function' && typeof layer.getRadius === 'function');
+                const isPolygon = (typeof layer.getBounds === 'function' && !isCircle);
+                // If layer is a group, attach to its sublayers instead
+                if(typeof layer.getLayers === 'function'){
+                  try{ layer.getLayers().forEach(l=>attachToLayer(l)); }catch(_){ }
+                  layer._bboxClickAttached = true;
+                  return;
+                }
+                if(!isCircle && !isPolygon) return;
+                layer.on('click', function(e){
+                  try{
+                    // only react to clicks on user-drawn shapes
+                    if(!layer._isUserDrawn) return;
+                    if(isCircle){
+                      const c = layer.getLatLng();
+                      const lat = c.lat; const lon = c.lng;
+                      let radius_m = 0;
+                      try{ if(typeof layer.getRadius === 'function') radius_m = layer.getRadius(); }catch(_){}
+                      try{ if(!radius_m && e && e.layer && typeof e.layer.getRadius === 'function') radius_m = e.layer.getRadius(); }catch(_){}
+                      const latRad = lat * Math.PI / 180.0;
+                      const dLat = radius_m / 111320.0;
+                      const dLon = radius_m / (111320.0 * Math.max(0.000001, Math.cos(latRad)));
+                      const min_lat = lat - dLat; const max_lat = lat + dLat;
+                      const min_lon = lon - dLon; const max_lon = lon + dLon;
+                      const bboxStr = `${min_lat.toFixed(6)},${min_lon.toFixed(6)},${max_lat.toFixed(6)},${max_lon.toFixed(6)}`;
+                      // log coordinates to console (keeps previous behavior) and show modal
+                      console.log('shape bbox (circle):', bboxStr);
+                      showBBoxConfirm(bboxStr, ()=>{ form.querySelector('[name=bbox]').value = bboxStr; });
+                    } else if(isPolygon){
+                      const b = layer.getBounds();
+                      const min_lat = b.getSouth(); const min_lon = b.getWest(); const max_lat = b.getNorth(); const max_lon = b.getEast();
+                      const bboxStr = `${min_lat.toFixed(6)},${min_lon.toFixed(6)},${max_lat.toFixed(6)},${max_lon.toFixed(6)}`;
+                      console.log('shape bbox (polygon):', bboxStr);
+                      showBBoxConfirm(bboxStr, ()=>{ form.querySelector('[name=bbox]').value = bboxStr; });
+                    }
+                  }catch(e){ console.warn('shape click handler failed', e); }
+                });
+                layer._bboxClickAttached = true;
+              }catch(e){ }
+            }
+
+            // attach to existing layers
+            try{ map.eachLayer(function(layer){ attachToLayer(layer); }); }catch(_){ }
+
+            // listen for new layers (draw plugin adds layers via layeradd)
+            try{ map.on('layeradd', function(ev){ attachToLayer(ev.layer); }); }catch(_){ }
+          }catch(e){ console.warn('attachShapeClickHandlersToIframe failed', e); }
+        }
+
+        // re-attach when iframe loads (map regenerated)
+        iframe.addEventListener('load', function(){
+          try{ attachShapeClickHandlersToIframe(iframe); }catch(e){ console.warn(e); }
+        });
+
+        // Initial attempt (if iframe already loaded)
+        if(iframe && iframe.contentWindow && iframe.contentDocument && iframe.contentDocument.readyState === 'complete'){
+          try{ attachShapeClickHandlersToIframe(iframe); }catch(e){ console.warn(e); }
+        }
+        // ----------------------------------------------------------------
+        btnApply.addEventListener('click', async function(){
+          const params = readForm();
+          f3Count.textContent = 'Abfrage läuft...'; f3List.innerHTML = '';
+          try{
+            const res = await fetch('/f3/query?limit=1000', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(params)});
+            if(!res.ok) throw new Error('Serverfehler: '+res.status);
+            const j = await res.json();
+            const total = j.count || 0;
+            const shown = (j.features && j.features.length) ? j.features.length : 0;
+            const limit = j.limit || 0;
+            const truncated = j.truncated;
+            if(truncated){
+              f3Count.textContent = `Treffer: ${total} — Anzeige: ${shown} (max ${limit})`;
+            } else {
+              f3Count.textContent = `Treffer: ${total}`;
+            }
+            if(j.features && j.features.length){
+              const ul = document.createElement('div');
+              j.features.slice(0,200).forEach(f=>{
+                const card = document.createElement('div'); card.className='mb-2 p-2 border rounded';
+                const title = document.createElement('div'); title.innerHTML = `<strong>${f.ujahr||''}-${String(f.umonat||'').padStart(2,'0')}</strong> — ${f.wochentag_text||f.uwochentag||''}`;
+                const sub = document.createElement('div'); sub.style.fontSize='13px'; sub.style.color='#222'; sub.innerHTML = `${f.uland_text||f.uland||''} — AGS: ${f.ags||''} — ${f.severity||''}`;
+                const details = document.createElement('div'); details.style.fontSize='12px'; details.style.color='#555'; details.innerHTML = `${f.participants||''} — ${f.utyp1_text||''} / ${f.uart_text||''} — Licht: ${f.light_text||''} — Strasse: ${f.road_text||''}`;
+                card.appendChild(title); card.appendChild(sub); card.appendChild(details);
+                ul.appendChild(card);
+              });
+              f3List.appendChild(ul);
+            } else {
+              f3List.innerHTML = '<div class="text-muted">Keine Treffer</div>';
+            }
+          }catch(e){ f3Count.textContent = 'Fehler'; f3List.innerHTML = `<div class="text-danger">${e}</div>` }
+        });
+
+        btnClear.addEventListener('click', function(){ form.reset(); f3Count.textContent='Noch keine Abfrage'; f3List.innerHTML=''; });
+
+        btnUseMapBBox.addEventListener('click', function(){
+          try{
+            const win = iframe && iframe.contentWindow;
+            if(!win) return alert('Iframe nicht verfügbar');
+
+            function findMap(w){
+              try{
+                // direct common names
+                if(w.map && typeof w.map.getBounds === 'function') return w.map;
+                if(w._map && typeof w._map.getBounds === 'function') return w._map;
+                // scan own properties for an object with getBounds()
+                const props = Object.getOwnPropertyNames(w);
+                for(const p of props){
+                  try{
+                    const v = w[p];
+                    if(v && typeof v.getBounds === 'function') return v;
+                  }catch(_){}
+                }
+              }catch(_){}
+              return null;
+            }
+
+            const map = findMap(win) || findMap(win.window || {});
+            if(!map || typeof map.getBounds !== 'function') return alert('Kartenobjekt im Iframe nicht gefunden');
+            const b = map.getBounds();
+            const min_lat = b.getSouth(); const min_lon = b.getWest(); const max_lat = b.getNorth(); const max_lon = b.getEast();
+            form.querySelector('[name=bbox]').value = `${min_lat.toFixed(6)},${min_lon.toFixed(6)},${max_lat.toFixed(6)},${max_lon.toFixed(6)}`;
+          }catch(e){ console.warn(e); alert('Fehler beim Lesen des Kartenausschnitts: ' + e); }
+        });
+
+        // Generate map button
+        document.getElementById('btnGenerateMap').addEventListener('click', async function(){
+          const state = document.getElementById('gen_state').value || null;
+          const year = document.getElementById('gen_year').value || null;
+          const years_raw = document.getElementById('gen_years').value || null;
+          let years = null;
+          if(years_raw){ years = years_raw.split(',').map(s=>s.trim()).filter(s=>s.length).map(s=>parseInt(s)).filter(n=>!isNaN(n)); }
+          const payload = { state_code: state, fetch_pois: true };
+          if(year) payload.year = parseInt(year);
+          if(years && years.length) payload.years = years;
+          // disable button while generating
+          const btn = this; btn.disabled = true; btn.textContent = 'Generiere...';
+          try{
+            const res = await fetch('/map/generate', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload)});
+            let j = null;
+            try{
+              j = await res.json();
+            }catch(e){
+              // non-json response
+              const txt = await res.text().catch(()=>null);
+              throw new Error(txt || e.message || 'Unknown response from server');
+            }
+            if(!res.ok){
+              const msg = (j && (j.error || j.trace)) ? ((j.error||'Error') + '\n\n' + (j.trace||'')) : res.statusText;
+              throw new Error(msg);
+            }
+            // load generated map in iframe
+            if(j.url){
+              const iframe = document.getElementById('f2_iframe');
+              iframe.src = j.url;
+              try { localStorage.setItem('vs_tool_last_map', j.url); } catch(e){}
+              try {
+                const meta = { state: state || '', year: year ? parseInt(year) : null, years: years || [] };
+                localStorage.setItem('vs_tool_last_map_meta', JSON.stringify(meta));
+              } catch(e){}
+            }
+          }catch(e){
+            // show detailed error (may include server traceback)
+            const txt = (e && e.message) ? e.message : String(e);
+            console.error('Map generation failed:', txt);
+            alert('Fehler bei Kartenerstellung: see console for details.\n\n' + txt);
+          }
+          finally{ btn.disabled = false; btn.textContent = 'Karte erzeugen'; }
+        });
+
+        // --- Validation for the "gen_year" and "gen_years" inputs ----------
+        try{
+          const genYearEl = document.getElementById('gen_year');
+          const genYearsEl = document.getElementById('gen_years');
+          const genYearFb = document.getElementById('gen_year_feedback');
+          const genYearsFb = document.getElementById('gen_years_feedback');
+          const genBtn = document.getElementById('btnGenerateMap');
+
+          function isValidYearSimple(v){ if(!v) return true; return /^[0-9]{4}$/.test(String(v).trim()); }
+          function isValidYearsList(s){ if(!s) return true; return s.split(',').map(x=>x.trim()).filter(x=>x.length).every(x=>/^[0-9]{4}$/.test(x)); }
+
+          function updateGenValidation(){
+            const y = genYearEl ? genYearEl.value : '';
+            const ys = genYearsEl ? genYearsEl.value : '';
+            const ok1 = isValidYearSimple(y);
+            const ok2 = isValidYearsList(ys);
+            if(genYearFb) genYearFb.classList.toggle('d-none', ok1);
+            if(genYearsFb) genYearsFb.classList.toggle('d-none', ok2);
+            if(genBtn) genBtn.disabled = !(ok1 && ok2);
+          }
+
+          if(genYearEl) genYearEl.addEventListener('input', updateGenValidation);
+          if(genYearsEl) genYearsEl.addEventListener('input', updateGenValidation);
+          // run once on load
+          updateGenValidation();
+        }catch(e){ /* non-fatal */ }
+      })();
+    </script>
+  </body>
+</html>

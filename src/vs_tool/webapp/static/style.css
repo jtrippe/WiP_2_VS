@@ -1,0 +1,41 @@
+:root{
+	--primary:#0b4b85; /* deep blue */
+	--accent:#1f77b4;
+	--muted:#6b7280;
+	--bg:#f8fafc;
+}
+
+/* Typography */
+body {font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial; background:var(--bg); color:#0f1724}
+.navbar-brand {font-weight:700; color:var(--primary)}
+.container {max-width:1140px}
+.card {border:0}
+
+/* Hero */
+.hero{background:linear-gradient(180deg,var(--primary),#0a3b6b);padding:60px 0}
+.hero-title{font-weight:700;font-size:2.25rem;line-height:1.05}
+.hero-sub{color:#e6f0fb;max-width:60%}
+.hero-image{max-height:260px;filter:drop-shadow(0 10px 30px rgba(2,6,23,0.3));border-radius:8px}
+
+/* Buttons */
+.btn-primary{background:var(--primary);border-color:transparent}
+.btn-outline-primary{color:var(--primary);border-color:rgba(11,75,133,0.14)}
+
+/* Cards */
+.card.shadow-sm{border-radius:12px}
+
+/* Feature cards (make them blue) */
+#features .card {
+	background: linear-gradient(180deg, var(--primary), #0a3b6b);
+	color: rgba(255,255,255,0.95);
+	box-shadow: 0 8px 30px rgba(11,75,133,0.12);
+}
+#features .card .card-title{ color: #ffffff; font-weight:600 }
+#features .card .card-text{ color: rgba(255,255,255,0.9); }
+#features .card a.stretched-link, #features .card a.stretched-link:link, #features .card a.stretched-link:visited{
+	color: #e6f6ff; font-weight:600
+}
+
+/* small helpers */
+.text-muted{color:var(--muted)!important}
+
